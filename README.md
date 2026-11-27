@@ -1,6 +1,11 @@
 # prepvy
 
-A new Flutter project.
+<div align="center">
+  <img src="assets/prepvy_logo.png" alt="Prepvy Logo" width="320" />
+</div>
+
+# Prepvy™
+AI-powered campus placement preparation and voice-enabled mock interview platform.
 
 ## Getting Started
 
@@ -15,3 +20,5 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+---
+© 2026 Prepvy™. All rights reserved. The Prepvy name and logo are trademarks of Prepvy and are not covered by any open-source code license in this repository.
