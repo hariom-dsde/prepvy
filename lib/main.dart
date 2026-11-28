@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'models/drive_model.dart';
+import 'screens/daily_sprint_screen.dart';
 import 'screens/mock_interview_screen.dart';
 import 'services/interview_api.dart';
 import 'widgets/scorecard_view.dart';
@@ -10,6 +11,7 @@ void main() async {
   await Hive.initFlutter();
   await Hive.openBox('prepvy_drives');
   await Hive.openBox(InterviewApi.scorecardBoxName);
+  await Hive.openBox(InterviewApi.sprintBoxName);
   runApp(const PrepvyApp());
 }
 
@@ -193,6 +195,9 @@ class _PrepvyDashboardState extends State<PrepvyDashboard> {
   Widget build(BuildContext context) {
     final drives = _drives;
     final scorecards = InterviewApi.getSavedScorecards();
+    final sprintStats = InterviewApi.getSprintStats();
+    final int streak = (sprintStats['streak'] as num?)?.toInt() ?? 0;
+    final bool doneToday = sprintStats['completed_today'] == true;
     final offersCount = drives.where((d) => d.stage == 'Offer').length;
 
     return Scaffold(
@@ -223,15 +228,15 @@ class _PrepvyDashboardState extends State<PrepvyDashboard> {
                       value: '${drives.length}',
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _StatCard(
-                      label: 'Offers Landed',
+                      label: 'Offers',
                       value: '$offersCount',
                       accent: const Color(0xFF3FB950),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _StatCard(
                       label: 'Mock Rounds',
@@ -239,9 +244,93 @@ class _PrepvyDashboardState extends State<PrepvyDashboard> {
                       accent: const Color(0xFF58A6FF),
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _StatCard(
+                      label: 'Sprint Streak',
+                      value: '${streak}d',
+                      accent: const Color(0xFFD29922),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF161B22),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: doneToday
+                        ? const Color(0xFF3FB950)
+                        : const Color(0xFF30363D),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Daily 5-Question Technical Sprint',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (doneToday
+                                    ? const Color(0xFF3FB950)
+                                    : const Color(0xFFD29922))
+                                .withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            doneToday ? 'Done Today' : 'Pending Today',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: doneToday
+                                  ? const Color(0xFF3FB950)
+                                  : const Color(0xFFD29922),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '5 rapid placement-level MCQs across Python, SQL, ML, and System Design with instant explanations and streak tracking.',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const DailySprintScreen(),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                      icon: const Icon(Icons.flash_on, size: 18),
+                      label: Text(
+                        doneToday
+                            ? 'Practice Another Sprint'
+                            : 'Start Daily Sprint',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

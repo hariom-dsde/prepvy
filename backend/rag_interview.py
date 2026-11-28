@@ -44,6 +44,18 @@ class FinalSummarySchema(BaseModel):
     eye_contact_feedback: str
 
 
+class SprintQuestionSchema(BaseModel):
+    question: str
+    options: list[str]
+    correct_index: int
+    explanation: str
+
+
+class DailySprintSchema(BaseModel):
+    topic: str
+    questions: list[SprintQuestionSchema]
+
+
 def generate_resilient(
     contents: str, config: types.GenerateContentConfig | None = None
 ):
@@ -259,4 +271,39 @@ def build_final_scorecard(look_away_count: int, total_checks: int) -> dict:
         "total_checks": total_checks,
         "summary": summary,
         "rounds": evals,
+    }
+
+
+def generate_daily_sprint(topic: str) -> dict:
+    clean_topic = topic.strip() or "Mixed (Python, SQL, ML & System Design)"
+    prompt = (
+        f"Generate exactly 5 sharp, campus-placement and SDE/Data Science interview-level "
+        f"multiple-choice questions on the topic: {clean_topic}.\n"
+        "Rules:\n"
+        "- Each question must test practical debugging, edge cases, query optimization, "
+        "or architectural trade-offs—avoid trivial textbook definitions.\n"
+        "- Provide exactly 4 concise answer choices in `options`.\n"
+        "- Set `correct_index` (0, 1, 2, or 3) accurately.\n"
+        "- Provide a crisp 1-2 sentence `explanation` explaining why the right answer works."
+    )
+
+    resp = generate_resilient(
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=DailySprintSchema,
+        ),
+    )
+
+    data = json.loads(resp.text)
+    questions = data.get("questions", [])[:5]
+    for q in questions:
+        opts = q.get("options", [])
+        idx = int(q.get("correct_index", 0))
+        if idx < 0 or idx >= len(opts):
+            q["correct_index"] = 0
+
+    return {
+        "topic": clean_topic,
+        "questions": questions,
     }

@@ -6,6 +6,7 @@ from rag_interview import (
     initialize_session,
     evaluate_answer,
     build_final_scorecard,
+    generate_daily_sprint,
 )
 
 app = FastAPI(title="Prepvy AI Mock Interviewer")
@@ -34,6 +35,10 @@ class FinalReportRequest(BaseModel):
     total_checks: int = 1
 
 
+class DailySprintRequest(BaseModel):
+    topic: str = "Mixed (Python, SQL, ML & System Design)"
+
+
 @app.post("/analyze-gaze")
 async def analyze_gaze(req: GazeFrameRequest):
     return evaluate_frame_gaze(req.image_base64)
@@ -57,3 +62,8 @@ async def submit_answer(req: AnswerRequest):
 @app.post("/final-scorecard")
 async def get_final_scorecard(req: FinalReportRequest):
     return build_final_scorecard(req.look_away_count, req.total_checks)
+
+
+@app.post("/daily-sprint")
+async def create_daily_sprint(req: DailySprintRequest):
+    return generate_daily_sprint(req.topic)

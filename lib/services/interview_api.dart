@@ -8,6 +8,7 @@ typedef ScorecardMap = Map<String, dynamic>;
 class InterviewApi {
   static const String baseUrl = 'http://127.0.0.1:8000';
   static const String scorecardBoxName = 'prepvy_scorecards';
+  static const String sprintBoxName = 'prepvy_sprints';
 
   static Future<ScorecardMap?> analyzeGaze({
     required String imageBase64,
@@ -93,14 +94,24 @@ class InterviewApi {
     return ScorecardMap.from(jsonDecode(response.body) as Map);
   }
 
-  static Future<Box> _getScorecardBox() async {
-    return Hive.isBoxOpen(scorecardBoxName)
-        ? Hive.box(scorecardBoxName)
-        : await Hive.openBox(scorecardBoxName);
+  static Future<ScorecardMap> fetchDailySprint({required String topic}) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/daily-sprint'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'topic': topic}),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Sprint error (${response.statusCode}): ${response.body}');
+    }
+    return ScorecardMap.from(jsonDecode(response.body) as Map);
+  }
+
+  static Future<Box> _getBox(String name) async {
+    return Hive.isBoxOpen(name) ? Hive.box(name) : await Hive.openBox(name);
   }
 
   static Future<int> saveScorecard(ScorecardMap rawData) async {
-    final box = await _getScorecardBox();
+    final box = await _getBox(scorecardBoxName);
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final payload = ScorecardMap.from(jsonDecode(jsonEncode(rawData)) as Map);
     payload['id'] = id;
@@ -124,8 +135,108 @@ class InterviewApi {
   }
 
   static Future<void> deleteScorecard(String id) async {
-    final box = await _getScorecardBox();
+    final box = await _getBox(scorecardBoxName);
     await box.delete(id);
     await box.flush();
+  }
+
+  static String _dayKey(DateTime dt) {
+    final local = dt.toLocal();
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$m-$d';
+  }
+
+  static Future<ScorecardMap> recordSprintResult({
+    required String topic,
+    required int score,
+    required int total,
+  }) async {
+    final box = await _getBox(sprintBoxName);
+    final now = DateTime.now();
+    final todayKey = _dayKey(now);
+    final yesterdayKey = _dayKey(now.subtract(const Duration(days: 1)));
+
+    final rawMeta = box.get('_meta');
+    final meta = rawMeta is Map
+        ? ScorecardMap.from(rawMeta)
+        : <String, dynamic>{'streak': 0, 'last_day': ''};
+
+    final String lastDay = (meta['last_day'] as String?) ?? '';
+    int streak = (meta['streak'] as num?)?.toInt() ?? 0;
+
+    if (lastDay == todayKey) {
+      streak = streak == 0 ? 1 : streak;
+    } else if (lastDay == yesterdayKey) {
+      streak += 1;
+    } else {
+      streak = 1;
+    }
+
+    meta['streak'] = streak;
+    meta['last_day'] = todayKey;
+    await box.put('_meta', meta);
+
+    final id = now.millisecondsSinceEpoch.toString();
+    final entry = <String, dynamic>{
+      'id': id,
+      'topic': topic,
+      'score': score,
+      'total': total,
+      'day_key': todayKey,
+      'created_at': now.toIso8601String(),
+    };
+    await box.put(id, entry);
+    await box.flush();
+
+    return getSprintStats();
+  }
+
+  static ScorecardMap getSprintStats() {
+    if (!Hive.isBoxOpen(sprintBoxName)) {
+      return <String, dynamic>{
+        'streak': 0,
+        'completed_today': false,
+        'total_sprints': 0,
+        'recent': <ScorecardMap>[],
+      };
+    }
+
+    final box = Hive.box(sprintBoxName);
+    final now = DateTime.now();
+    final todayKey = _dayKey(now);
+    final yesterdayKey = _dayKey(now.subtract(const Duration(days: 1)));
+
+    final rawMeta = box.get('_meta');
+    final meta = rawMeta is Map
+        ? ScorecardMap.from(rawMeta)
+        : <String, dynamic>{'streak': 0, 'last_day': ''};
+
+    final String lastDay = (meta['last_day'] as String?) ?? '';
+    int streak = (meta['streak'] as num?)?.toInt() ?? 0;
+    if (lastDay != todayKey && lastDay != yesterdayKey) {
+      streak = 0;
+    }
+
+    final entries = <ScorecardMap>[];
+    for (final key in box.keys) {
+      if (key == '_meta') continue;
+      final val = box.get(key);
+      if (val is Map) {
+        entries.add(ScorecardMap.from(val));
+      }
+    }
+    entries.sort((a, b) {
+      final aDate = (a['created_at'] as String?) ?? '';
+      final bDate = (b['created_at'] as String?) ?? '';
+      return bDate.compareTo(aDate);
+    });
+
+    return <String, dynamic>{
+      'streak': streak,
+      'completed_today': lastDay == todayKey,
+      'total_sprints': entries.length,
+      'recent': entries,
+    };
   }
 }
